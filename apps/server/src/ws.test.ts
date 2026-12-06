@@ -1673,7 +1673,7 @@ it.effect.each([
   "direct-pending",
   "direct-cached",
   "direct-settled",
-  "direct-fresher-lan",
+  "direct-reversed-completion",
   "direct-failed",
   "direct-interrupted",
 ] as const)(
@@ -1709,6 +1709,9 @@ it.effect.each([
       const directStarted = yield* Deferred.make<void>();
       const finishDirect = yield* Deferred.make<void>();
       const directStopped = yield* Deferred.make<void>();
+      const availableStarted = yield* Deferred.make<void>();
+      const finishAvailable = yield* Deferred.make<void>();
+      let resolveAvailableCalls = 0;
       const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
       const configRpcServices = Layer.mergeAll(
         layerUnusedConfigRpcServices,
@@ -1749,27 +1752,36 @@ it.effect.each([
         }),
         Layer.mock(DirectEndpoints.DirectEndpoints)({
           resolveAvailable: () =>
-            Effect.succeed(
-              discovery === "direct-cached"
-                ? endpoints
-                : discovery === "direct-fresher-lan"
-                  ? fresherBound
-                  : bound,
-            ),
+            Effect.suspend(() => {
+              resolveAvailableCalls += 1;
+              return discovery === "direct-reversed-completion"
+                ? Deferred.succeed(availableStarted, undefined).pipe(
+                    Effect.andThen(Deferred.await(finishAvailable)),
+                    Effect.as(bound),
+                  )
+                : Effect.succeed(discovery === "direct-cached" ? endpoints : bound);
+            }),
           resolve: () =>
             direct
               ? Deferred.succeed(directStarted, undefined).pipe(
                   Effect.andThen(
-                    discovery === "direct-cached" ||
-                      discovery === "direct-settled" ||
-                      discovery === "direct-fresher-lan"
+                    discovery === "direct-cached" || discovery === "direct-settled"
                       ? Effect.void
-                      : Deferred.await(finishDirect),
+                      : discovery === "direct-reversed-completion"
+                        ? Deferred.await(availableStarted)
+                        : Deferred.await(finishDirect),
                   ),
                   Effect.andThen(
                     discovery === "direct-failed"
                       ? Effect.die("probe failed")
-                      : Effect.succeed(endpoints),
+                      : Effect.succeed(
+                          discovery === "direct-reversed-completion" ? mergedEndpoints : endpoints,
+                        ),
+                  ),
+                  Effect.tap(() =>
+                    discovery === "direct-reversed-completion"
+                      ? Deferred.succeed(finishAvailable, undefined)
+                      : Effect.void,
                   ),
                   Effect.onExit(() => Deferred.succeed(directStopped, undefined)),
                 )
@@ -1860,12 +1872,15 @@ it.effect.each([
       );
       assert.deepEqual(
         snapshot.config.directEndpoints,
-        discovery === "direct-fresher-lan"
+        discovery === "direct-reversed-completion"
           ? mergedEndpoints
           : discovery === "direct-cached" || discovery === "direct-settled"
             ? endpoints
             : bound,
       );
+      if (discovery === "direct-settled") {
+        assert.equal(resolveAvailableCalls, 0);
+      }
       assert.isFalse(snapshot.config.settings.defaultAutoPull);
       assert.deepEqual(snapshot.config.keybindings, omitKeybindings ? [] : initialKeybindings);
       const duringDiscovery = yield* settings.updateSettings({ defaultAutoPull: true });
