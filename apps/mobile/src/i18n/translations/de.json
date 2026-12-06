@@ -12650,7 +12650,6 @@
     "Öffnet eine schreibgeschützte Ansicht des Threads dieses Agenten auf ",
     ["label"]
   ],
-  "4c0433f2ec281a32": "Keine Agenten in dieser Runde.",
   "9f8dd2a1ed8088ef": [["title"], " neu anordnen"],
   "dc00611d101531f3": "„Nach oben“ und „Nach unten“ ordnen innerhalb dieses Bereichs neu. Andere Aktionen verschieben zwischen Bereichen.",
   "667bf02685203ecc": "Threads anordnen schließen",
@@ -13624,5 +13623,6 @@
   "84efc629c189806a": [["project"], ", braucht dich"],
   "0b27c2ea7684e0ce": [["project"], ", fehlgeschlagen"],
   "14f5d6a341385b4b": [["project"], ", fertig"],
-  "330909a8f9f827e3": [["project"], ", arbeitet"]
+  "330909a8f9f827e3": [["project"], ", arbeitet"],
+  "20102b1884591f73": "Noch keine Agenten"
 }
